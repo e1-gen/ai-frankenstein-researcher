@@ -3,12 +3,12 @@ import os.path as osp
 from copy import deepcopy
 from typing import Any, Dict, List
 
-from retrieval import ArxivGPTBackend, MultiHopSearcher
+from retrieval import MultiHopSearcher, create_backend
 
 
 class ArxivIdeaGenerator:
-    def __init__(self, searcher: MultiHopSearcher | None = None) -> None:
-        self.searcher = searcher or MultiHopSearcher(backend=ArxivGPTBackend())
+    def __init__(self, searcher: MultiHopSearcher | None = None, backend=None) -> None:
+        self.searcher = searcher or MultiHopSearcher(backend=backend or create_backend("mybase"))
 
     def literature_review(
         self,
@@ -87,8 +87,9 @@ def generate_ideas_with_literature(
     output_filename: str = "ideas.json",
     top_k: int = 5,
     max_hops: int = 3,
+    backend=None,
 ) -> List[Dict[str, Any]]:
-    generator = ArxivIdeaGenerator()
+    generator = ArxivIdeaGenerator(backend=backend)
     return generator.generate_from_seed_ideas(
         base_dir=base_dir,
         output_filename=output_filename,
@@ -98,17 +99,25 @@ def generate_ideas_with_literature(
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Enrich AI-Scientist seed ideas with ArxivGPT results.")
+    parser = argparse.ArgumentParser(description="Enrich AI-Scientist seed ideas with multi-hop literature retrieval.")
     parser.add_argument("--base-dir", required=True, help="Directory containing seed_ideas.json")
     parser.add_argument("--output-filename", default="ideas.json")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--max-hops", type=int, default=3)
+    parser.add_argument("--backend", default="mybase", choices=("mybase", "qdrant", "arxivgpt", "pico", "combined", "hipporag"))
+    parser.add_argument("--url", default="", help="Optional URL for the selected HTTP/MyBase backend.")
     args = parser.parse_args()
 
+    backend_kwargs = {}
+    if args.url:
+        if args.backend not in {"mybase", "pico"}:
+            parser.error("--url is only supported for the mybase or pico backend")
+        backend_kwargs["url"] = args.url
     ideas = generate_ideas_with_literature(
         base_dir=args.base_dir,
         output_filename=args.output_filename,
         top_k=args.top_k,
         max_hops=args.max_hops,
+        backend=create_backend(args.backend, **backend_kwargs),
     )
     print(json.dumps(ideas, indent=2))

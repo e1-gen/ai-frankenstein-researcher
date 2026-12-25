@@ -1,23 +1,23 @@
-import os
-import numpy as np
+import argparse
 import json
-import sys
-from pypdf import PdfReader
-import pymupdf
-import pymupdf4llm
+import os
+import statistics
+
 try:
     from ai_scientist.llm import (
         get_response_from_llm,
         get_batch_responses_from_llm,
         extract_json_between_markers,
     )
-except ImportError:
-    sys.path.append("/tmp/ai-scientist")
-    from ai_scientist.llm import (  # type: ignore
-        get_response_from_llm,
-        get_batch_responses_from_llm,
-        extract_json_between_markers,
-    )
+except ImportError as exc:
+    _AI_SCIENTIST_IMPORT_ERROR = exc
+
+    def _missing_ai_scientist(*_args, **_kwargs):
+        raise RuntimeError(
+            "perform_review.py requires the optional 'ai-scientist' package for LLM calls"
+        ) from _AI_SCIENTIST_IMPORT_ERROR
+
+    get_response_from_llm = get_batch_responses_from_llm = extract_json_between_markers = _missing_ai_scientist
 
 reviewer_system_prompt_base = (
     "You are an AI researcher who is reviewing a paper that was submitted to a prestigious ML venue."
@@ -198,7 +198,7 @@ Here is the paper you are asked to review:
             for r in parsed_reviews:
                 if score in r and limits[1] >= r[score] >= limits[0]:
                     scores.append(r[score])
-            review[score] = int(round(np.mean(scores)))
+            review[score] = int(round(statistics.mean(scores))) if scores else 0
 
         # Rewrite the message history with the valid one and new aggregated review.
         msg_history = msg_histories[0][:-1]
@@ -275,36 +275,46 @@ ONLY INCLUDE "I am done" IF YOU ARE MAKING NO MORE CHANGES."""
 
 def load_paper(pdf_path, num_pages=None, min_size=100):
     try:
+        import pymupdf4llm
         if num_pages is None:
             text = pymupdf4llm.to_markdown(pdf_path)
         else:
+            from pypdf import PdfReader
             reader = PdfReader(pdf_path)
             min_pages = min(len(reader.pages), num_pages)
             text = pymupdf4llm.to_markdown(pdf_path, pages=list(range(min_pages)))
         if len(text) < min_size:
             raise Exception("Text too short")
+        return text
     except Exception as e:
         print(f"Error with pymupdf4llm, falling back to pymupdf: {e}")
-        try:
-            doc = pymupdf.open(pdf_path)  # open a document
-            if num_pages:
-                doc = doc[:num_pages]
-            text = ""
-            for page in doc:  # iterate the document pages
-                text = text + page.get_text()  # get plain text encoded as UTF-8
-            if len(text) < min_size:
-                raise Exception("Text too short")
-        except Exception as e:
-            print(f"Error with pymupdf, falling back to pypdf: {e}")
-            reader = PdfReader(pdf_path)
-            if num_pages is None:
-                text = "".join(page.extract_text() for page in reader.pages)
-            else:
-                text = "".join(page.extract_text() for page in reader.pages[:num_pages])
-            if len(text) < min_size:
-                raise Exception("Text too short")
-
-    return text
+    try:
+        import pymupdf
+        doc = pymupdf.open(pdf_path)  # open a document
+        if num_pages:
+            doc = doc[:num_pages]
+        text = ""
+        for page in doc:  # iterate the document pages
+            text = text + page.get_text()  # get plain text encoded as UTF-8
+        if len(text) < min_size:
+            raise Exception("Text too short")
+        return text
+    except Exception as e:
+        print(f"Error with pymupdf, falling back to pypdf: {e}")
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(pdf_path)
+        if num_pages is None:
+            text = "".join(page.extract_text() for page in reader.pages)
+        else:
+            text = "".join(page.extract_text() for page in reader.pages[:num_pages])
+        if len(text) < min_size:
+            raise Exception("Text too short")
+        return text
+    except Exception as e:
+        raise RuntimeError(
+            "load_paper requires one of the optional PDF readers: pypdf, pymupdf, or pymupdf4llm"
+        ) from e
 
 
 def load_review(path):
@@ -337,12 +347,16 @@ Note that while each review is formatted differently according to each reviewer'
     for paper, review in zip(
         fewshot_papers[:num_fs_examples], fewshot_reviews[:num_fs_examples]
     ):
+        if not os.path.exists(review):
+            continue
         txt_path = paper.replace(".pdf", ".txt")
         if os.path.exists(txt_path):
             with open(txt_path, "r") as f:
                 paper_text = f.read()
-        else:
+        elif os.path.exists(paper):
             paper_text = load_paper(paper)
+        else:
+            continue
         review_text = load_review(review)
         fewshot_prompt += f"""
 Paper:
@@ -401,4 +415,22 @@ def perform_improvement(review, coder):
 Improve the text using the review.'''.format(
         review=json.dumps(review)
     )
-    coder_out = coder.run(improvement_prompt)
+    return coder.run(improvement_prompt)
+
+
+def build_arg_parser():
+    parser = argparse.ArgumentParser(
+        description="AI-Scientist style paper review helpers (LLM calls require the optional ai-scientist package)."
+    )
+    parser.add_argument("--pdf", help="Extract and print text from a PDF using optional PDF reader dependencies.")
+    return parser
+
+
+def main(argv=None):
+    args = build_arg_parser().parse_args(argv)
+    if args.pdf:
+        print(load_paper(args.pdf))
+
+
+if __name__ == "__main__":
+    main()

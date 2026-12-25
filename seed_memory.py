@@ -18,7 +18,7 @@ DEFAULT_HYPOTHESES = [
         "summary": "Use a multi-token prediction auxiliary objective to improve BPB under the tiny byte-level budget.",
         "experiment_config": {"mtp_steps": 4, "mtp_weight": 0.2},
         "status": "active",
-        "source": "repo fallback from auto_researcher.py / WORKLOG.md",
+        "source": "built-in fallback hypothesis",
     },
     {
         "rank": 2,
@@ -27,7 +27,7 @@ DEFAULT_HYPOTHESES = [
         "summary": "Stage ternary quantization later in training to stabilize low-bit optimization.",
         "experiment_config": {"ternary_start_step": 20, "mtp_steps": 0},
         "status": "improved",
-        "source": "repo fallback from auto_researcher.py",
+        "source": "built-in fallback hypothesis",
     },
     {
         "rank": 3,
@@ -36,7 +36,7 @@ DEFAULT_HYPOTHESES = [
         "summary": "Reuse layers with depth-conditioned control to trade parameters for extra effective depth.",
         "experiment_config": {"loop_layers": True, "loop_repeats": 2},
         "status": "improved",
-        "source": "repo fallback from WORKLOG.md",
+        "source": "built-in fallback hypothesis",
     },
     {
         "rank": 4,
@@ -45,7 +45,7 @@ DEFAULT_HYPOTHESES = [
         "summary": "Transfer signal from a stronger teacher while keeping the final checkpoint tiny.",
         "experiment_config": {"distill_weight": 0.3, "teacher": "external_teacher"},
         "status": "improved",
-        "source": "repo fallback from WORKLOG.md",
+        "source": "built-in fallback hypothesis",
     },
     {
         "rank": 5,
@@ -54,7 +54,7 @@ DEFAULT_HYPOTHESES = [
         "summary": "Use sparse routing carefully enough that gains exceed routing overhead in the tiny regime.",
         "experiment_config": {"num_experts": 2, "router_capacity_factor": 1.25},
         "status": "improved",
-        "source": "repo fallback from auto_researcher_v2.py",
+        "source": "built-in fallback hypothesis",
     },
 ]
 
@@ -104,7 +104,7 @@ def seed_memory(repo_root: Path, memory: ResearchMemory) -> Dict[str, Any]:
         fallback_iteration = {
             "mode": "seed",
             "summary": "Seeded memory from repo fallbacks because FINAL_STRATEGY.md / RESEARCH_*.md were absent.",
-            "source_files": ["WORKLOG.md", "auto_researcher.py", "auto_researcher_v2.py"],
+            "source_files": [],
             "changes": ["Inserted default ranked hypotheses inferred from the repo."],
         }
     else:

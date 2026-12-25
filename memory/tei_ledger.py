@@ -604,11 +604,13 @@ class ExperimentQueueLedger:
         if latest is None:
             raise QueueError(f"unknown queue_id: {queue_id}")
         current_status = str(latest.get("status"))
+        expired_reservation = None
         if current_status == "claimed":
             lease = latest.get("lease") or {}
             expires = str(lease.get("expires_at", ""))
             if expires and datetime.fromisoformat(expires) > datetime.now(timezone.utc):
                 raise QueueError(f"queue {queue_id} is already claimed by {lease.get('runner', 'unknown')}")
+            expired_reservation = f"{queue_id}:r{int(latest.get('revision', 0))}"
         elif current_status != "approved":
             raise QueueError(f"queue {queue_id} is {current_status}, only approved items can be claimed")
         claimed_at = datetime.now(timezone.utc)
@@ -627,9 +629,15 @@ class ExperimentQueueLedger:
             allowed_from=("approved", "claimed"),
         )
         if cu_ledger is not None:
+            if expired_reservation is not None:
+                cu_ledger.refund(
+                    reservation_id=expired_reservation,
+                    queue_id=queue_id,
+                    note="expired lease reclaimed",
+                )
             cu_ledger.reserve(
                 reservation_id=f"{queue_id}:r{record['revision']}",
-                cu=budget_cu,
+                cu=0.0 if dry_run else budget_cu,
                 queue_id=queue_id,
                 note="dry-run zero-CU claim" if dry_run else "manual claim",
             )

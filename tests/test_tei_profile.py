@@ -32,7 +32,7 @@ class TeiProfileTest(unittest.TestCase):
             memory_orientation={"counts": {"hypotheses": 12}, "marker": "durable-memory"},
         )
         self.assertIn("durable-memory", prompt)
-        self.assertTrue(any("explicit current Igor authorization" in item for item in tei.BASELINE["constraints"]))
+        self.assertTrue(any("explicit current human authorization" in item for item in tei.BASELINE["constraints"]))
         self.assertIn("never launch GPU work", tei.SYSTEM_PROMPT)
 
     def test_parse_requires_output_buckets(self):
@@ -50,9 +50,9 @@ class TeiProfileTest(unittest.TestCase):
             _atomic_write(path, {"ok": True})
             self.assertEqual(json.loads(path.read_text()), {"ok": True})
 
-    def test_deterministic_gate_counts_any_measured_gain_per_owner_word(self):
-        # Owner word 25.10: any measured improvement counts; the conservative
-        # floor is advisory, never a rejection reason.
+    def test_deterministic_gate_counts_any_measured_gain(self):
+        # Any measured improvement counts; the conservative floor is advisory,
+        # never a rejection reason.
         synthesis = {
             "thesis": "t",
             "research_candidates": [{

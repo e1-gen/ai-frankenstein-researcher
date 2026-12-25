@@ -1,15 +1,13 @@
-"""AI-Scientist idea generator (Parameter Golf track, archived).
+"""Legacy AI-Scientist idea generator (Parameter Golf track, archived).
 
-Legacy Parameter Golf helper: hypothesis generation for
-embedding-speedup research lives in ``tei_prompts.py`` (layers 8/9/10/14) and
-runs through ``tei_iterate.py`` --live-llm with the Go-subscription transport
-(``tei_llm.py``). This module is kept byte-compatible for PG history only; its
-literature-backend claim below now points at live MyBase instead of the dead
-remote SSH host. No remote host is contacted by default.
+This module is kept for historical compatibility with the AI-Scientist
+``templates``/``results`` layout. LLM generation requires the optional
+``ai-scientist`` package; literature lookup uses an explicit ArxivGPT SSH
+transport. New research code should use the MyBase-backed retrieval modules in
+this repository.
 """
 import json
 import os.path as osp
-import sys
 from typing import List, Dict, Union
 
 try:
@@ -19,14 +17,19 @@ try:
         create_client,
         AVAILABLE_LLMS,
     )
-except ImportError:
-    sys.path.append("/tmp/ai-scientist")
-    from ai_scientist.llm import (  # type: ignore
-        get_response_from_llm,
-        extract_json_between_markers,
-        create_client,
-        AVAILABLE_LLMS,
-    )
+    AI_SCIENTIST_AVAILABLE = True
+    _AI_SCIENTIST_IMPORT_ERROR = None
+except ImportError as exc:
+    AI_SCIENTIST_AVAILABLE = False
+    _AI_SCIENTIST_IMPORT_ERROR = exc
+    AVAILABLE_LLMS = ["gpt-4o-2024-05-13"]
+
+    def _missing_ai_scientist(*_args, **_kwargs):
+        raise RuntimeError(
+            "generate_ideas.py requires the optional 'ai-scientist' package for LLM calls"
+        ) from _AI_SCIENTIST_IMPORT_ERROR
+
+    get_response_from_llm = extract_json_between_markers = create_client = _missing_ai_scientist
 
 from arxiv_tools import arxiv_search, novelty_check as arxiv_novelty_check
 
@@ -324,9 +327,9 @@ def search_for_papers(query, result_limit=10, engine="arxivgpt") -> Union[None, 
 novelty_system_msg = """You are an ambitious AI PhD student who is looking to publish a paper that will contribute significantly to the field.
 You have an idea and you want to check if it is novel or not. I.e., not overlapping significantly with existing literature or already well explored.
 Be a harsh critic for novelty, ensure there is a sufficient contribution in the idea for a new conference or workshop paper.
-You will be given access to live MyBase retrieval (HTTP :26337), which is the literature backend available.
-Implicit remote SSH execution is disabled by default.
-The top search results for any query will be presented to you from ArxivGPT.
+You will be given access to compact literature search results when available.
+The legacy literature client requires an explicit SSH transport; implicit remote
+SSH execution is disabled by default.
 
 You will be given {num_rounds} to decide on the paper, but you do not need to use them all.
 At any round, you may exit early and decide on the novelty of the idea.
@@ -443,6 +446,11 @@ if __name__ == "__main__":
         help="Check novelty of ideas.",
     )
     args = parser.parse_args()
+
+    if not AI_SCIENTIST_AVAILABLE:
+        parser.error(
+            "generate_ideas.py requires the optional 'ai-scientist' package for LLM generation"
+        )
 
     # Create client
     client, client_model = create_client(args.model)

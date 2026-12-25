@@ -4,8 +4,8 @@
 Remote GPU execution is decoupled from research loops: ``_run_remote_experiment``
 no longer launches remote SSH jobs automatically; instead it
 prepares a colab-A100 job contract (out_dir + manifest.json + gate.log +
-summary.json) with mandatory session teardown, exactly like ``tei_iterate``,
-and records it as ``prepared_awaiting_manual_authorization``. A real run
+summary.json) with mandatory session teardown, consistent with the local
+colab-A100 contract, and records it as ``prepared_awaiting_manual_authorization``. A real run
 happens only after explicit human authorization with a compute budget. Retrieval defaults to live MyBase.
 """
 from __future__ import annotations

@@ -248,10 +248,10 @@ class TeiAgentMemory:
     def consolidate(self) -> dict[str, Any]:
         """Stats-only dream consolidation for the TEI namespace.
 
-        Rewriting compiled truth with an LLM is deliberately deferred: the
-        TEI-10 delivery is code-only and must not make paid model calls. The
-        deferral is recorded in ``meta_learning.jsonl`` so it is not mistaken
-        for a completed consolidation.
+        Rewriting compiled truth with an LLM is deliberately deferred: this
+        module is code-only and must not make paid model calls. The deferral
+        is recorded in ``meta_learning.jsonl`` so it is not mistaken for a
+        completed consolidation.
         """
 
         stats: dict[str, Any] = {
@@ -261,7 +261,7 @@ class TeiAgentMemory:
             "stale_files": [],
             "timeline_entries": {},
             "llm_rewrite": "deferred_no_paid_llm",
-            "deferral_reason": "TEI-10 is code-only; paid LLM calls are disabled",
+            "deferral_reason": "code-only mode; paid LLM calls are disabled",
         }
         for path in sorted(self.knowledge_dir.glob("*.md")):
             stats["knowledge_files"] += 1

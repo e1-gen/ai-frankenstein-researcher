@@ -3,12 +3,12 @@
 LLMs can't arithmetic — this tool can. Feed it a config, get exact param count + MB.
 
 Usage:
-  python param_calc.py --config config.yaml
-  python param_calc.py --arch rdt_mla_moe --dim 512 --n_heads 8 ...
-  python param_calc.py --preset mythos_micro  # uses built-in preset
+  python tools/param_calc.py --preset mythos_micro  # uses built-in preset
+  python tools/param_calc.py --json config.json     # load Spec fields from JSON
+  python tools/param_calc.py --dim 512 --n_heads 8 --n_layers 6 ...
 """
-import argparse, json, sys, os
-from dataclasses import dataclass, field, asdict
+import argparse, json
+from dataclasses import dataclass, asdict
 from typing import Optional
 
 BYTES = {"fp32":4, "fp16":2, "bf16":2, "int8":1, "int4":0.5, "fp8":1}

@@ -48,12 +48,18 @@ class MyBaseCatalog:
             row = by_id.get(document_id)
             value = dict(paper)
             if row:
-                categories = json.loads(row[6])
-                abstract = zlib.decompress(row[4]).decode() if abstract_column == "abstract_zlib" else row[4]
+                raw_categories = row[6]
+                categories = json.loads(raw_categories) if raw_categories else []
+                if abstract_column == "abstract_zlib" and row[4] is not None:
+                    abstract = zlib.decompress(row[4]).decode()
+                else:
+                    abstract = row[4] or ""
+                raw_authors = row[5]
+                authors = json.loads(raw_authors) if raw_authors else []
                 value.update({
                     "arxiv_id": row[8], "paper_id": row[8], "published": row[2],
                     "title": row[3], "abstract": abstract, "url": row[9], "source": row[1],
-                    "authors": json.loads(row[5]), "categories": categories, "doi": row[7],
+                    "authors": authors, "categories": categories, "doi": row[7],
                 })
             hydrated.append(value)
             if document_id:

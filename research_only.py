@@ -16,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-# Must run from parameter-golf repo dir
+# Allow running this script directly from any working directory
 sys.path.insert(0, str(Path(__file__).parent))
 
 from retrieval import MultiHopSearcher, create_backend
@@ -922,12 +922,11 @@ def save_mechanism_bank(submission, mechanism_bank_text, path=MECHANISM_BANK_OUT
 
 
 def search_human_reasoning(submission, mechanism_bank_text):
-    """Layer 7: retrieve author/method reasoning patterns from live MyBase.
+    """Layer 7: retrieve author/method reasoning patterns from MyBase.
 
-    TEI track (owner word 25.10): queries the live MyBase ``:26337`` HTTP API
-    for embedding-inference acceleration evidence. The legacy Parameter Golf
-    submission chain lookup (dead ``:28003`` embed + ``:26333`` Qdrant) is
-    retired; no dead host is contacted.
+    Queries the MyBase HTTP API (``MYBASE_SEARCH_URL``, default ``:26337``)
+    for embedding-inference acceleration evidence. Legacy Parameter Golf chain
+    lookup endpoints are disabled and no remote host is contacted.
     """
     import os, json as _json, urllib.request
 
@@ -1392,6 +1391,7 @@ def main():
     parser.add_argument("--output", default=DEFAULT_OUTPUT)
     parser.add_argument("--synthesize", action="store_true", help="Run cross-hypothesis synthesis (Steps 12-15) after per-submission analysis")
     parser.add_argument("--synthesize-only", type=str, default="", help="Run synthesis on existing results file (skip per-submission analysis)")
+    parser.add_argument("--submissions", default=SUBMISSIONS_FILE, help="JSONL submissions file (default: submissions_parsed_v3.jsonl)")
     args = parser.parse_args()
 
     PAPERS_PER_QUERY = args.papers_per_query
@@ -1424,9 +1424,9 @@ def main():
     if knowledge:
         log(f"Loaded compiled knowledge: {len(knowledge.splitlines())} techniques")
 
-    with open(SUBMISSIONS_FILE) as f:
+    with open(args.submissions) as f:
         submissions = [json.loads(l) for l in f if l.strip()]
-    log(f"Loaded {len(submissions)} submissions from {SUBMISSIONS_FILE}")
+    log(f"Loaded {len(submissions)} submissions from {args.submissions}")
 
     selected = choose_frontier_submissions(submissions, top_n=args.top_n) if args.mode == "frontier" else submissions
     log(f"Selected set: {len(selected)} submissions")
@@ -1434,20 +1434,20 @@ def main():
         log(f"  - {sub.get('submission')} | BPB={sub.get('parsed_bpb', '?')} | {sub.get('name','')[:100]}")
 
     try:
-        # TEI track default (owner word 25.10): live MyBase :26337.
+        # Default backend is MyBase :26337.
         _backend_name = os.environ.get("BACKEND", "mybase")
         if _backend_name in ("direct", "qdrant", "direct_qdrant"):
             import requests as _req
             _embed_url = os.environ.get("BGE_EMBED_URL", "http://127.0.0.1:28003/embed")
             if _embed_url == "http://127.0.0.1:28003/embed" and "BGE_EMBED_URL" not in os.environ:
                 raise RuntimeError(
-                    "dead BGE embed default :28003 is retired (owner word 25.10); "
-                    "use BACKEND=mybase (live :26337) or set BGE_EMBED_URL explicitly")
+                    "legacy BGE embed default :28003 is disabled; "
+                    "use BACKEND=mybase (default :26337) or set BGE_EMBED_URL explicitly")
             _qdrant_port = int(os.environ.get("QDRANT_PORT", "26333"))
             if _qdrant_port in (26333,) and "QDRANT_PORT" not in os.environ:
                 raise RuntimeError(
-                    "dead Qdrant default :26333 is retired (owner word 25.10); "
-                    "use BACKEND=mybase (live :26337) or set QDRANT_PORT explicitly")
+                    "legacy Qdrant default :26333 is disabled; "
+                    "use BACKEND=mybase (default :26337) or set QDRANT_PORT explicitly")
             def _bge_embed(text: str):
                 r = _req.post(_embed_url, json={"texts": [text[:2000]]}, timeout=30)
                 r.raise_for_status()
@@ -1515,8 +1515,7 @@ def run_cross_synthesis(results, output_file):
     mybase_url = os.environ.get("MYBASE_SEARCH_URL", "http://127.0.0.1:26337/search")
 
     def _search_mybase(query_text, limit=5):
-        # Layer 13 (TEI track, owner word 25.10): live MyBase :26337 HTTP API.
-        # The legacy dead path (``:28003`` embed + ``:26333`` Qdrant) is retired.
+        # Layer 13: MyBase :26337 HTTP API (legacy :28003/:26333 path disabled).
         data = json.dumps({"query": query_text, "limit": limit}).encode()
         req = _urllib.Request(mybase_url, data=data, method="POST",
             headers={"Content-Type": "application/json"})
@@ -1584,16 +1583,16 @@ def run_cross_synthesis(results, output_file):
 
     evidence_text = "\n".join(f"Combo '{c['query']}': Papers={c['papers'][:2]}" for c in combo_evidence)
 
-    # Step 14 (TEI track, owner word 25.10): embedding-acceleration synthesis.
+    # Step 14: embedding-acceleration synthesis.
     # The legacy Parameter Golf prompt (16MB/BPB/PLAN A/B) is retired.
     synthesis_prompt = f"""You are a senior ML-systems architect reviewing TEI embedding-speedup
 research. Target: accelerate a production BGE-M3 offline embedding pipeline on a
-single NVIDIA A100 40GB (Colab). Report throughput (useful tokens/s), latency
-(p50/p95) and retrieval quality (recall@10, nDCG@10, parity) separately. Owner
-word 25.10: any measured improvement counts; acceptance/stop thresholds only by
-owner word. Separate cited evidence from engineering inference. Keep every
+single NVIDIA GPU. Report throughput (useful tokens/s), latency
+(p50/p95) and retrieval quality (recall@10, nDCG@10, parity) separately. Any
+measured improvement counts; acceptance and stop thresholds are set by the
+project owner. Separate cited evidence from engineering inference. Keep every
 distinct mechanism as a research candidate; the paid queue is a separate,
-smaller view (cheap falsification first, CU budget inside owner policy).
+smaller view (cheap falsification first, CU budget inside the human-approved policy).
 
 HYPOTHESES:
 {ideas_text}
@@ -1614,8 +1613,7 @@ Return JSON:
 }}"""
 
     try:
-        import tei_llm
-        synthesis_raw = tei_llm.post(
+        synthesis_raw = _llm_post(
             [
                 {"role": "system", "content": "Return strict JSON. Base claims on evidence. Be honest about proven vs speculative."},
                 {"role": "user", "content": synthesis_prompt},

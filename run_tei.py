@@ -222,6 +222,8 @@ def _parse_discovery(raw: str) -> dict[str, Any]:
         value = re.sub(r"^```(?:json)?\s*", "", value)
         value = re.sub(r"\s*```$", "", value)
     payload = json.loads(value)
+    if not isinstance(payload, dict):
+        raise ValueError("discovery output must be a JSON object")
     if not isinstance(payload.get("questions"), list):
         raise ValueError("discovery output must contain a questions list")
     return payload
@@ -254,8 +256,8 @@ PERSISTENT FRANKENSTEIN MEMORY ORIENTATION
 {json.dumps(memory_orientation or {}, ensure_ascii=False)[:48000]}
 
     The >= 2.0x goal is only the research orientation, not a boundary on what
-may be researched. Owner word 25.10: any measured improvement counts;
-acceptance/stop thresholds only by owner word. Search for the maximum credible end-to-end and effective-corpus throughput. Explicitly
+may be researched. Any measured improvement counts; acceptance and stop
+thresholds are set by the project owner. Search for the maximum credible end-to-end and effective-corpus throughput. Explicitly
 investigate order-of-magnitude aspirations {tei.ASPIRATIONAL_SPEEDUPS}, but never report them as achieved
 without receipts. Keep raw encoder speed, work avoided by reuse/deduplication, and index-build/storage gains
 as separate metrics.
@@ -319,8 +321,8 @@ def _build_prompt(
     evidence_text = json.dumps(_compact_evidence(evidence), ensure_ascii=False)
     return f"""TARGET
 Maximize end-to-end and effective-corpus embedding throughput over the accepted 100k BGE-M3 native-writer
-baseline. >= 2.0x is the research orientation, not the research ceiling (owner word 25.10: acceptance/stop
-thresholds only by owner word, any measured improvement counts).
+baseline. >= 2.0x is the research orientation, not the research ceiling (any measured improvement counts;
+acceptance and stop thresholds are set by the project owner).
 Explicitly explore credible order-of-magnitude paths around {tei.ASPIRATIONAL_SPEEDUPS}, without treating
 those aspirations as claims. There is no arbitrary limit on candidate count. Group duplicates into
 mechanism families.
@@ -446,6 +448,8 @@ def _parse_json(raw: str) -> dict[str, Any]:
         value = re.sub(r"^```(?:json)?\s*", "", value)
         value = re.sub(r"\s*```$", "", value)
     parsed = json.loads(value)
+    if not isinstance(parsed, dict):
+        raise ValueError("synthesis output must be a JSON object")
     required = {"thesis", "research_candidates", "portfolios", "later_candidates", "already_tested", "recommended_research_action", "open_research_questions"}
     missing = sorted(required - set(parsed))
     if missing:
@@ -456,11 +460,10 @@ def _parse_json(raw: str) -> dict[str, Any]:
 def _build_experiment_queue(synthesis: dict[str, Any], evidence: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Derive a paid queue without deleting or mutating the research map.
 
-    Owner word 25.10: any measured improvement counts, so the conservative
-    floor is recorded as an advisory note, never a rejection reason. The queue
-    still requires cited evidence, a <=10-minute first gate and a changed
-    premise for already-tested families; execution itself needs an explicit
-    owner CU limit.
+    Any measured improvement counts, so the conservative floor is recorded as
+    an advisory note, never a rejection reason. The queue still requires cited
+    evidence, a <=10-minute first gate and a changed premise for already-tested
+    families; execution itself needs an explicit human-approved CU limit.
     """
     known_ids = {str(item.get("arxiv_id", "")).removeprefix("arxiv:") for item in evidence}
     qualifying_portfolio_families = {
@@ -482,8 +485,8 @@ def _build_experiment_queue(synthesis: dict[str, Any], evidence: list[dict[str, 
         reasons = []
         advisory = []
         if floor < tei.MATERIAL_FLOOR and family not in qualifying_portfolio_families:
-            # Advisory only (owner word 25.10): recorded, never a rejection.
-            advisory.append(f"conservative floor {floor:.2f}x below {tei.MATERIAL_FLOOR:.2f}x; counted per owner rule")
+            # Advisory only: recorded, never a rejection.
+            advisory.append(f"conservative floor {floor:.2f}x below {tei.MATERIAL_FLOOR:.2f}x; counted under the project policy")
         if budget > 10:
             reasons.append(f"first GPU gate is {budget:g} minutes, above the 10-minute cap")
         missing = sorted(cited - known_ids)
@@ -690,7 +693,7 @@ def main() -> None:
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "objective": (
             "maximize end-to-end and effective-corpus embedding throughput; "
-            f">={tei.TARGET_SPEEDUP:.1f}x research orientation (owner word 25.10: acceptance/stop thresholds only by owner word); "
+            f">={tei.TARGET_SPEEDUP:.1f}x research orientation (any measured improvement counts; acceptance/stop thresholds set by the project owner); "
             f"aspirational order-of-magnitude paths={tei.ASPIRATIONAL_SPEEDUPS}"
         ),
         "baseline": tei.BASELINE,

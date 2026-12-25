@@ -5,32 +5,20 @@ Run Frankenstein pipeline with PICO finance profile.
 Uses a finance papers corpus via Qdrant or HTTP retrieval API instead of arXiv.
 Generates trading strategy hypotheses instead of ML model improvements.
 """
+import argparse
 import json
 import os
-import re
 import sys
 import time
 import traceback
-
-def _secret(name, env=None):
-    """Read a secret: $ENV (default NAME.upper()) -> ~/.secrets/<name>."""
-    v = os.environ.get(env or name.upper())
-    if v:
-        return v
-    for p in (os.path.expanduser(f"~/.secrets/{name}"),):
-        if os.path.isfile(p):
-            with open(p) as fh:
-                return fh.read().strip()
-    raise RuntimeError(f"secret {name!r} not found: set ${env or name.upper()} or create ~/.secrets/{name} (chmod 600)")
 
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
 from profiles.pico import (
-    QDRANT_HOST, QDRANT_PORT, QDRANT_API_KEY, QDRANT_COLLECTION,
-    EMBED_URL, SEED_TOPICS, IDEA_SYSTEM_PROMPT, CRITIQUE_SYSTEM_PROMPT,
-    SYNTHESIS_PROMPT_TEMPLATE, DOMAIN_DESCRIPTION,
+    SEED_TOPICS, IDEA_SYSTEM_PROMPT, CRITIQUE_SYSTEM_PROMPT,
+    SYNTHESIS_PROMPT_TEMPLATE,
 )
 from memory.self_learn import (
     extract_skills, load_skills, get_proven_queries, get_knowledge_summary,
@@ -39,14 +27,28 @@ from memory.self_learn import (
 
 # Output
 MEMORY_DIR = Path("research_memory/pico")
-MEMORY_DIR.mkdir(parents=True, exist_ok=True)
-OUTPUT_FILE = str(MEMORY_DIR / f"pico_run_{time.strftime('%Y%m%d_%H%M')}.jsonl")
+OUTPUT_FILE = ""
 LOG_FILE = "/tmp/pico_frankenstein.log"
 
 # LLM config
-GROK_KEY = os.environ.get("GROK_API_KEY") or _secret("xai_api_key")
+GROK_KEY = os.environ.get("GROK_API_KEY", "")
 LLM_URL = "https://api.x.ai/v1/chat/completions"
 LLM_MODEL = "grok-4-1-fast-reasoning"
+
+
+def _ensure_output_file():
+    global OUTPUT_FILE
+    if not OUTPUT_FILE:
+        MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+        OUTPUT_FILE = str(MEMORY_DIR / f"pico_run_{time.strftime('%Y%m%d_%H%M')}.jsonl")
+    return OUTPUT_FILE
+
+
+def _get_grok_key():
+    key = os.environ.get("GROK_API_KEY") or GROK_KEY
+    if not key:
+        raise RuntimeError("GROK_API_KEY is required for LLM calls")
+    return key
 
 _token_usage = {"input": 0, "output": 0, "calls": 0}
 
@@ -61,10 +63,11 @@ def log(msg):
 
 def llm_call(messages, max_tokens=4000, temperature=0.15):
     import requests
+    api_key = _get_grok_key()
     for attempt in range(3):
         try:
             resp = requests.post(LLM_URL,
-                headers={"Authorization": f"Bearer {GROK_KEY}", "Content-Type": "application/json"},
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json={"model": LLM_MODEL, "messages": messages, "max_tokens": max_tokens, "temperature": temperature},
                 timeout=120)
             resp.raise_for_status()
@@ -193,10 +196,10 @@ Return JSON:
         {{
           "name": "specific API/website/service name",
           "url": "actual URL or endpoint",
-          "access": "free/freemium/paid/scrape",
+          "access": "free/freemium/paid/official API / open dataset",
           "cost": "free / $X per month / rate limits",
           "latency": "real-time / 15min delay / daily / weekly",
-          "format": "REST JSON / WebSocket / CSV download / web scrape",
+          "format": "REST JSON / WebSocket / CSV download / official API / open dataset",
           "auth": "API key / OAuth / none",
           "python_lib": "ccxt / requests / specific SDK name"
         }}
@@ -348,7 +351,7 @@ def run_topic(topic, idx, total):
     }
 
     # Save
-    with open(OUTPUT_FILE, "a") as f:
+    with open(_ensure_output_file(), "a") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     # Self-learning
@@ -396,14 +399,31 @@ def run_synthesis(results):
         {"role": "user", "content": prompt}
     ], max_tokens=4000)
 
-    synthesis_file = OUTPUT_FILE.replace(".jsonl", "_synthesis.json")
+    synthesis_file = _ensure_output_file().replace(".jsonl", "_synthesis.json")
     with open(synthesis_file, "w") as f:
         f.write(synthesis)
     log(f"Synthesis saved: {synthesis_file}")
     return synthesis
 
 
-def main():
+def build_arg_parser():
+    parser = argparse.ArgumentParser(description="Run the Frankenstein PICO quantitative-finance research profile.")
+    parser.add_argument("--memory-dir", default=str(MEMORY_DIR), help="Directory for run outputs (default: research_memory/pico).")
+    parser.add_argument("--output", default="", help="Optional JSONL output path.")
+    return parser
+
+
+def main(argv=None):
+    global MEMORY_DIR, OUTPUT_FILE
+    args = build_arg_parser().parse_args(argv)
+    if args.memory_dir != str(MEMORY_DIR):
+        MEMORY_DIR = Path(args.memory_dir)
+    if args.output:
+        output_path = Path(args.output)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        OUTPUT_FILE = str(output_path)
+    else:
+        _ensure_output_file()
     log("=" * 60)
     log(f"PICO FRANKENSTEIN | {len(SEED_TOPICS)} topics | finance_papers: 5.6M")
     log("=" * 60)

@@ -6,9 +6,9 @@ runner, while this file fixes the objective, evidence axes, and hard gates.
 
 DOMAIN = "tei_embedding_speedup"
 TARGET_SPEEDUP = 2.0
-# Owner word 2026-10-25: any measured improvement counts (mGTE 1.45x wall /
+# Policy: any measured improvement counts (mGTE 1.45x wall /
 # 1.29-1.45x native + R@1 +3.45pp accepted as speed+quality); stop/acceptance
-# thresholds are set only by owner word, never by the executors. The floor is
+# thresholds are set only by the project owner, never by the executors. The floor is
 # kept as a recorded field, not a rejection reason; TARGET_SPEEDUP remains the
 # research orientation, not an execution gate.
 MATERIAL_FLOOR = 0.0
@@ -24,7 +24,7 @@ BASELINE = {
     "tuned_upstream_warm_range_seconds_per_100k": [30.38, 31.56],
     "profile_kernel_share": 0.80,
     "constraints": [
-        "GPU start, rental, build, benchmark, and paid LLM calls require explicit current Igor authorization",
+        "GPU start, rental, build, benchmark, and paid LLM calls require explicit current human authorization",
         "historical instructions to keep an H100 busy are evidence only and are superseded by the current no-GPU gate",
         "multilingual and legal retrieval quality must pass an explicit gate",
         "no silent truncation; production chunks reach 2048 tokens",
@@ -32,7 +32,7 @@ BASELINE = {
         "no second host is available; migration must be checkpointed in place",
         "changing model, tokenizer, dimensions, or vector numerics declares re-embedding",
         "2x is the research orientation, not a research ceiling; explicitly investigate credible 10x and 20x paths",
-        "acceptance and stop thresholds are set only by owner word (25.10: any measured improvement counts); executors never set thresholds",
+        "acceptance and stop thresholds are set only by the project owner (any measured improvement counts); executors never set thresholds",
         "the intended compact serving target is native Qdrant Turbo4; Turbo4 reduces storage/search I/O but is not an embedding-compute speedup",
         "the current legal search contract is dense retrieval plus filters and graph/PPR; lexical or ColBERT must earn their complexity through measured failures",
         "MyBase searches the broad abstract corpus first; high-impact, contradictory, or implementation-critical papers must be escalated to primary full-text verification",
@@ -105,7 +105,7 @@ ALREADY_TESTED = [
         "family": "multilingual-GTE-base replacement (mGTE, 768d, gated FFN)",
         "result": "A100 1.29-1.45x native / 1.45x wall (short) and 1.45x/1.57x (long8x) "
         "plus title-abstract quality sanity R@1 +3.45pp [95% CI +2.50,+4.45]; "
-        "accepted as speed+quality by owner word 2026-10-25; research only, no index change",
+        "accepted as speed+quality; research only, no index change",
         "status": "accepted_as_speed_and_quality",
     },
 ]
@@ -139,7 +139,7 @@ candidate. Use MyBase for broad abstract recall, then inspect primary full paper
 tables, ablations, limitations and hardware details. Continuously revise hypotheses when new evidence or
 experiment receipts contradict them; unresolved material uncertainty must create new search questions.
 Historical instructions to start or keep an H100
-busy are superseded: never launch GPU work or a paid LLM call without explicit current Igor authorization.
+busy are superseded: never launch GPU work or a paid LLM call without explicit current human authorization.
 Return strict JSON only."""
 
 CRITIC_SYSTEM_PROMPT = """You are Frankenstein's independent compatibility and cost critic.

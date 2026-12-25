@@ -239,14 +239,19 @@ class CombinedBackend:
         """Embed query + search competition submissions via configured SSH transport."""
         try:
             import subprocess, json, tempfile, os
+            remote_host = os.getenv("REMOTE_SEARCH_HOST", "").strip()
+            if not remote_host:
+                print("[CombinedBackend] REMOTE_SEARCH_HOST is not set; skipping remote PG search")
+                return []
             # Write script to temp file, copy to remote host, and execute
             remote_script = (
                 "import json, requests, sys\n"
                 f"query_text = {json.dumps(query[:2000])}\n"
-                "emb_resp = requests.post('http://localhost:8003/embed', json={'texts': [query_text]}, timeout=30)\n"
+                f"embed_url = {json.dumps(f'http://{self.pg_host}:8003/embed')}\n"
+                "emb_resp = requests.post(embed_url, json={'texts': [query_text]}, timeout=30)\n"
                 "vector = emb_resp.json()['embeddings'][0]\n"
                 "search_resp = requests.post(\n"
-                f"    'http://localhost:6333/collections/{self.pg_collection}/points/search',\n"
+                f"    {json.dumps(f'http://{self.pg_host}:{self.pg_port}/collections/{self.pg_collection}/points/search')},\n"
                 f"    json={{'vector': vector, 'limit': {top_k}, 'with_payload': True}},\n"
                 "    timeout=10\n"
                 ")\n"
@@ -256,7 +261,6 @@ class CombinedBackend:
                 f.write(remote_script)
                 script_path = f.name
             try:
-                remote_host = os.getenv("REMOTE_SEARCH_HOST", "gpu-host")
                 subprocess.run(["scp", "-q", script_path, f"{remote_host}:/tmp/_pg_combined.py"],
                                capture_output=True, timeout=15, check=True)
                 result = subprocess.run(
@@ -311,13 +315,12 @@ class CombinedBackend:
 class HippoRAGBackend:
     """OPT-IN backend that uses a HippoRAG 2 knowledge-graph for multi-hop retrieval.
 
-    This is additive on top of arxiv_robotics: the graph is built ONCE by an
-    offline OpenIE pipeline (see Frankenstein/HIPPORAG_TOGGLE.md), then this
-    backend reads from it. If init fails or graph is missing, fall back to
-    `DirectQdrantBackend` so existing flow is never broken.
+    The graph is built offline by an OpenIE pipeline outside this repository,
+    then this backend reads from it. If init fails or the graph is missing, fall
+    back to a caller-provided fallback or `DirectQdrantBackend`.
 
-    Activate via `BACKEND=hipporag` env var. Default behaviour (without env)
-    is the legacy `arxivgpt` backend — zero impact on production.
+    Activate via `BACKEND=hipporag`; the default backend is `mybase` (see
+    `create_backend`).
     """
 
     def __init__(
@@ -381,8 +384,7 @@ class HippoRAGBackend:
 
 
 def create_backend(name: str = "mybase", **kwargs: Any) -> RetrievalBackend:
-    # TEI track default (owner word 25.10): live MyBase :26337. The dead
-    # ArxivGPT SSH host is only used when explicitly requested.
+    # Default backend is MyBase (:26337); explicit ArxivGPT SSH is opt-in.
     normalized = name.strip().lower()
     if normalized in {"arxivgpt", "arxiv", "ssh"}:
         return ArxivGPTBackend(**kwargs)

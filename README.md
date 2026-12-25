@@ -9,7 +9,9 @@ The design goal is not to "generate more ideas" — it is to **spend GPU compute
 Implemented in [`research_only.py`](research_only.py), with domain profiles in [`profiles/`](profiles/), retrieval engines in [`retrieval/`](retrieval/), persistent self-learning memory in [`memory/`](memory/), and multi-agent critique in [`review/`](review/):
 
 ```text
-[1-3  RAG]      Multi-hop retrieval (3 hops x 8 papers x 6 queries + blind-spot rotation)
+[1-3  RAG]      Multi-hop retrieval: 3 iterations × 6 queries × top-8 papers per query
+                over a 2.66M+ paper corpus (up to ~144 candidates per baseline)
+                + blind-spot rotation
                    |
 [4-6  MECH]     Mechanism extraction -> grounding & citation verification
                    |
@@ -75,6 +77,8 @@ Run the offline test suite (no external services or API keys required):
 
 ```bash
 python3 -m unittest discover -s tests -v
+# or, using pyproject.toml (pythonpath = ["."]):
+pytest -q
 ```
 
 Inspect CLI entry points:
@@ -83,6 +87,8 @@ Inspect CLI entry points:
 python3 research_only.py --help
 python3 run_tei.py --help
 python3 iterate.py --help
+python3 run_pico.py --help
+python3 perform_review.py --help
 ```
 
 ### Running Live Research
@@ -90,19 +96,24 @@ python3 iterate.py --help
 Configure an evidence backend and an OpenAI-compatible LLM key via environment variables:
 
 ```bash
+export BACKEND=qdrant                    # default is mybase (HTTP search API)
 export QDRANT_HOST=127.0.0.1
 export QDRANT_PORT=6333
 export ARXIV_COLLECTION=arxiv_robotics
-export LLM_PROVIDER=openrouter        # or grok
-export OPENROUTER_API_KEY=...         # or GROK_API_KEY
+export LLM_PROVIDER=openrouter          # or grok
+export OPENROUTER_API_KEY=...           # or GROK_API_KEY
 python3 research_only.py --mode frontier --top-n 12 --synthesize
 ```
+
+`research_only.py` reads one JSON object per line from `submissions_parsed_v3.jsonl` by default; pass `--submissions /path/to/file.jsonl` to use another input file. For MyBase retrieval, set `MYBASE_SEARCH_URL` (default `http://127.0.0.1:26337/search`).
 
 For embedding-serving (`TEI`) research against an HTTP corpus search API:
 
 ```bash
 export MYBASE_SEARCH_URL=http://127.0.0.1:26337/search
-export TEI_FORK_PATH=/path/to/tei-legal-fork
+export TEI_FORK_PATH=/path/to/tei-legal-fork   # must contain prior TEI report docs
+export OPENROUTER_API_KEY=...                   # or GROK_API_KEY for LLM synthesis
+export MYBASE_ROOT=/path/to/mybase            # optional prior benchmark reports
 python3 run_tei.py --discover --synthesize --critic
 ```
 
